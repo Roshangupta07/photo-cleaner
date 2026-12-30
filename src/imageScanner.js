@@ -1,10 +1,15 @@
 const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|bmp|avif|heic|tiff?)$/i;
+const VIDEO_EXTENSIONS = /\.(mp4|mov|m4v|webm|ogv|ogg|avi|mkv)$/i;
 
 export function isImageFile(file) {
   return file.type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.name);
 }
 
-const VIDEO_EXTENSIONS = /\\.(mp4|mov|m4v|webm|ogv|ogg|avi|mkv)$/i;\n\nexport function isVideoFile(file) {\n  return file.type.startsWith("video/") || VIDEO_EXTENSIONS.test(file.name);\n}\n\nexport async function sha256(file) {
+export function isVideoFile(file) {
+  return file.type.startsWith("video/") || VIDEO_EXTENSIONS.test(file.name);
+}
+
+export async function sha256(file) {
   const buffer = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buffer);
   return Array.from(new Uint8Array(digest), (byte) =>
@@ -20,37 +25,76 @@ async function loadImage(file) {
     await image.decode();
     return image;
   } finally {
-    // The image is decoded before the URL is released.
     URL.revokeObjectURL(url);
   }
 }
 
-// Difference hash: resize to 9x8 grayscale pixels and compare neighbours.
-export async function differenceHash(file) {
-  const image = await loadImage(file);
+function hashCanvasFrame(source) {
   const canvas = document.createElement("canvas");
   canvas.width = 9;
   canvas.height = 8;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  context.drawImage(image, 0, 0, 9, 8);
+  context.drawImage(source, 0, 0, 9, 8);
   const pixels = context.getImageData(0, 0, 9, 8).data;
   let bits = "";
   for (let y = 0; y < 8; y += 1) {
     for (let x = 0; x < 8; x += 1) {
       const left = (y * 9 + x) * 4;
       const right = left + 4;
-      const leftGray =
-        pixels[left] * 0.299 +
-        pixels[left + 1] * 0.587 +
-        pixels[left + 2] * 0.114;
-      const rightGray =
-        pixels[right] * 0.299 +
-        pixels[right + 1] * 0.587 +
-        pixels[right + 2] * 0.114;
+      const leftGray = pixels[left] * 0.299 + pixels[left + 1] * 0.587 + pixels[left + 2] * 0.114;
+      const rightGray = pixels[right] * 0.299 + pixels[right + 1] * 0.587 + pixels[right + 2] * 0.114;
       bits += leftGray > rightGray ? "1" : "0";
     }
   }
   return bits;
+}
+
+export async function differenceHash(file) {
+  return hashCanvasFrame(await loadImage(file));
+}
+
+function waitFor(target, eventName) {
+  return new Promise((resolve, reject) => {
+    const onReady = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error("Unable to read video")); };
+    const cleanup = () => {
+      target.removeEventListener(eventName, onReady);
+      target.removeEventListener("error", onError);
+    };
+    target.addEventListener(eventName, onReady, { once: true });
+    target.addEventListener("error", onError, { once: true });
+  });
+}
+
+async function videoFrameHash(video, time) {
+  const seeked = waitFor(video, "seeked");
+  video.currentTime = time;
+  await seeked;
+  return hashCanvasFrame(video);
+}
+
+export async function videoDifferenceHash(file) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.src = url;
+  try {
+    await waitFor(video, "loadedmetadata");
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const points = duration > 0.2
+      ? [0.08, 0.28, 0.5, 0.72, 0.92].map((p) =>
+          Math.min(Math.max(0.01, duration * p), Math.max(0.01, duration - 0.01)))
+      : [0];
+    const hashes = [];
+    for (const point of points) hashes.push(await videoFrameHash(video, point));
+    return hashes;
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
 }
 
 function hammingDistance(a, b) {
@@ -59,6 +103,14 @@ function hammingDistance(a, b) {
     if (a[i] !== b[i]) distance += 1;
   }
   return distance;
+}
+
+function visualDistance(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return Infinity;
+    return a.reduce((sum, hash, index) => sum + hammingDistance(hash, b[index]), 0) / a.length;
+  }
+  return hammingDistance(a, b);
 }
 
 function makeGroups(items, predicate, type) {
@@ -91,10 +143,10 @@ function makeGroups(items, predicate, type) {
 
   return Array.from(groups.values())
     .filter((group) => group.length > 1)
-    .map((photos, index) => ({
-      id: `${type}-${index}-${photos.map((photo) => photo.id).join("-")}`,
+    .map((media, index) => ({
+      id: type + "-" + index + "-" + media.map((item) => item.id).join("-"),
       type,
-      photos,
+      photos: media,
     }));
 }
 
@@ -107,10 +159,10 @@ export function findDuplicateGroups(items, similarityThreshold = 8) {
   const similar = makeGroups(
     items.filter((item) => item.perceptualHash),
     (a, b) =>
+      a.isVideo === b.isVideo &&
       a.id !== b.id &&
       a.hash !== b.hash &&
-      hammingDistance(a.perceptualHash, b.perceptualHash) <=
-        similarityThreshold,
+      visualDistance(a.perceptualHash, b.perceptualHash) <= similarityThreshold,
     "similar"
   );
   return [...exact, ...similar];
@@ -119,18 +171,19 @@ export function findDuplicateGroups(items, similarityThreshold = 8) {
 export async function scanDirectory(directoryHandle, onProgress) {
   const files = [];
 
-  async function walk(handle, folderPath = "", parentHandle = null) {
+  async function walk(handle, folderPath = "") {
     for await (const [name, entry] of handle.entries()) {
       if (entry.kind === "directory") {
-        await walk(entry, folderPath ? `${folderPath}/${name}` : name, handle);
+        await walk(entry, folderPath ? folderPath + "/" + name : name);
       } else if (entry.kind === "file") {
         const file = await entry.getFile();
-        if (isImageFile(file)) {
+        if (isImageFile(file) || isVideoFile(file)) {
           files.push({
-            id: `${folderPath}/${name}`,
+            id: folderPath ? folderPath + "/" + name : name,
             name,
-            path: folderPath ? `${folderPath}/${name}` : name,
+            path: folderPath ? folderPath + "/" + name : name,
             file,
+            isVideo: isVideoFile(file),
             handle: entry,
             parentHandle: handle,
             entryName: name,
@@ -172,5 +225,5 @@ export function formatBytes(bytes) {
     Math.floor(Math.log(bytes) / Math.log(1024)),
     units.length - 1
   );
-  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+  return (bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1) + " " + units[index];
 }
