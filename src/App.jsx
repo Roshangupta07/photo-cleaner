@@ -164,7 +164,7 @@ export default function App() {
     try {
       const toDelete = photos.filter((photo) => selected.has(photo.id));
       for (const photo of toDelete) {
-        await photo.handle.remove();
+        await photo.parentHandle.removeEntry(photo.entryName);
       }
       const remaining = photos.filter((photo) => !selected.has(photo.id));
       const updatedGroups = findDuplicateGroups(remaining);
