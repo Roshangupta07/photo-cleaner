@@ -4,7 +4,7 @@ export function isImageFile(file) {
   return file.type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.name);
 }
 
-export async function sha256(file) {
+const VIDEO_EXTENSIONS = /\\.(mp4|mov|m4v|webm|ogv|ogg|avi|mkv)$/i;\n\nexport function isVideoFile(file) {\n  return file.type.startsWith("video/") || VIDEO_EXTENSIONS.test(file.name);\n}\n\nexport async function sha256(file) {
   const buffer = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buffer);
   return Array.from(new Uint8Array(digest), (byte) =>
@@ -101,7 +101,7 @@ function makeGroups(items, predicate, type) {
 export function findDuplicateGroups(items, similarityThreshold = 8) {
   const exact = makeGroups(
     items.filter((item) => item.hash),
-    (a, b) => a.hash === b.hash,
+    (a, b) => a.isVideo === b.isVideo && a.hash === b.hash,
     "exact"
   );
   const similar = makeGroups(
@@ -154,7 +154,7 @@ export async function analysePhotos(photos, onProgress) {
     try {
       const [hash, perceptualHash] = await Promise.all([
         sha256(photo.file),
-        differenceHash(photo.file),
+        photo.isVideo ? videoDifferenceHash(photo.file) : differenceHash(photo.file),
       ]);
       results.push({ ...photo, hash, perceptualHash });
     } catch (error) {
