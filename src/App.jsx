@@ -38,7 +38,7 @@ function PhotoCard({ photo, selected, onToggle, keep = false }) {
       title={photo.path}
     >
       <div className="photo-preview">
-        {preview ? <img src={preview} alt={photo.name} /> : <div className="preview-placeholder" />}
+        {preview ? (photo.isVideo ? <video src={preview} muted playsInline preload="metadata" /> : <img src={preview} alt={photo.name} />) : <div className="preview-placeholder" />}
         <span className={`selection-mark ${selected || keep ? "visible" : ""}`}>
           {keep ? <Check size={14} /> : selected ? <Check size={14} /> : null}
         </span>
@@ -157,7 +157,7 @@ export default function App() {
     if (!directory || selected.size === 0 || busy) return;
     const count = selected.size;
     const confirmed = window.confirm(
-      `Permanently delete ${count} selected photo(s)? This cannot be undone. Make sure you have a backup.`
+      `Permanently delete ${count} selected file(s)? This cannot be undone. Make sure you have a backup.`
     );
     if (!confirmed) return;
     setBusy(true);
@@ -172,7 +172,7 @@ export default function App() {
       setGroups(updatedGroups);
       setSelected(new Set());
       setExpanded(new Set(updatedGroups.map((group) => group.id)));
-      setMessage(`Deleted ${toDelete.length} photo(s).`);
+      setMessage(`Deleted ${toDelete.length} file(s).`);
     } catch (error) {
       setMessage("Some files could not be deleted. Check folder permissions and scan again.");
     } finally {
@@ -193,9 +193,9 @@ export default function App() {
       </header>
 
       <section className="hero">
-        <div className="eyebrow"><ScanSearch size={14} /> SIMPLE PHOTO CLEANUP</div>
-        <h1>Find duplicate photos.<br /><span>Keep your memories tidy.</span></h1>
-        <p>Choose a folder, scan your photos, and remove the copies you don't need.</p>
+        <div className="eyebrow"><ScanSearch size={14} /> PHOTO & VIDEO CLEANUP</div>
+        <h1>Find duplicate media.<br /><span>Keep your memories tidy.</span></h1>
+        <p>Choose a folder, scan photos and videos, and remove the copies you don't need.</p>
       </section>
 
       <section className="workspace">
@@ -203,7 +203,7 @@ export default function App() {
           <div className="folder-copy">
             <div className="folder-icon"><FolderOpen size={23} /></div>
             <div>
-              <strong>{folderName || "Choose a photo folder"}</strong>
+              <strong>{folderName || "Choose a media folder"}</strong>
               <span>{folderName ? "Folder selected on this device" : "Your photos are never uploaded."}</span>
             </div>
           </div>
@@ -218,19 +218,19 @@ export default function App() {
 
         <div className="scan-row">
           <div className="scan-explainer">
-            <strong>Two ways to find duplicates</strong>
-            <span>Exact copies and visually similar photos.</span>
+            <strong>Find duplicate photos and videos</strong>
+            <span>Exact copies and visually similar images or video clips.</span>
           </div>
           <button className="button button-primary" onClick={startScan} disabled={!directory || busy}>
             {busy ? <LoaderCircle className="spin" size={17} /> : <ScanSearch size={17} />}
-            {busy ? "Scanning..." : "Scan photos"}
+            {busy ? "Scanning..." : "Scan photos & videos"}
           </button>
         </div>
 
         {busy && (
           <div className="progress-wrap">
             <div className="progress-label">
-              <span>{status === "scanning" && progress.total === 0 ? "Reading folder..." : "Analysing photos..."}</span>
+              <span>{status === "scanning" && progress.total === 0 ? "Reading folder..." : "Analysing photos and videos..."}</span>
               <span>{progress.total ? `${progress.current} / ${progress.total}` : progress.current ? `${progress.current} found` : ""}</span>
             </div>
             <div className="progress-track"><div className="progress-fill" style={{ width: progress.total ? `${(progress.current / progress.total) * 100}%` : "12%" }} /></div>
@@ -242,7 +242,7 @@ export default function App() {
         {status === "done" && (
           <>
             <div className="stats-grid">
-              <div className="stat-card"><span>Photos scanned</span><strong>{photos.length}</strong></div>
+              <div className="stat-card"><span>Media scanned</span><strong>{photos.length}</strong></div>
               <div className="stat-card"><span>Exact groups</span><strong>{exactCount}</strong></div>
               <div className="stat-card"><span>Similar groups</span><strong>{similarCount}</strong></div>
               <div className="stat-card"><span>Selected to delete</span><strong>{selected.size}</strong></div>
