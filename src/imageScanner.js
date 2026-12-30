@@ -119,10 +119,10 @@ export function findDuplicateGroups(items, similarityThreshold = 8) {
 export async function scanDirectory(directoryHandle, onProgress) {
   const files = [];
 
-  async function walk(handle, folderPath = "") {
+  async function walk(handle, folderPath = "", parentHandle = null) {
     for await (const [name, entry] of handle.entries()) {
       if (entry.kind === "directory") {
-        await walk(entry, folderPath ? `${folderPath}/${name}` : name);
+        await walk(entry, folderPath ? `${folderPath}/${name}` : name, handle);
       } else if (entry.kind === "file") {
         const file = await entry.getFile();
         if (isImageFile(file)) {
