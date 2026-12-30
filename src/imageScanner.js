@@ -132,6 +132,8 @@ export async function scanDirectory(directoryHandle, onProgress) {
             path: folderPath ? `${folderPath}/${name}` : name,
             file,
             handle: entry,
+            parentHandle: handle,
+            entryName: name,
             size: file.size,
             lastModified: file.lastModified,
           });
