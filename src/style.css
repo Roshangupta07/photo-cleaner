@@ -79,7 +79,8 @@ h1 span { color: #6473cc; }
 .photo-card.selected { border: 2px solid #d84e55; }
 .photo-card.keep-card { border-color: #55a17b; }
 .photo-preview { height: 118px; position: relative; background: #f1f2f5; overflow: hidden; }
-.photo-preview img,\n.photo-preview video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.photo-preview img,
+.photo-preview video { width: 100%; height: 100%; display: block; object-fit: cover; }
 .selection-mark { position: absolute; top: 7px; right: 7px; width: 21px; height: 21px; border-radius: 50%; background: #fff; color: #fff; border: 1px solid #d6d9e1; display: grid; place-items: center; }
 .selection-mark.visible { background: #55a17b; border-color: #55a17b; }
 .selected .selection-mark.visible { background: #d84e55; border-color: #d84e55; }
